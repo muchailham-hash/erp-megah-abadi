@@ -43,6 +43,11 @@ def create_app():
             "is_admin": role == "admin",
         }
 
+    @app.after_request
+    def add_security_headers(response):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
     @app.route("/")
     def index():
         if not session.get("user_id"):

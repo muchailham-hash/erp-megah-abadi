@@ -9,15 +9,15 @@ Aplikasi web Enterprise Resource Planning (ERP) untuk manufaktur perhiasan berba
 4. **Sales & Distribution** — Cek Available-to-Promise (ATP), pembuatan Sales Order, pengiriman Surat Jalan, dan faktur penjualan.
 5. **Finance & Accounting** — Buku jurnal umum otomatis lintas modul (GR/IR, Persediaan Bahan Baku, WIP, Barang Jadi, Scrap, Beban Susut, HPP, Piutang Usaha, dan Penjualan).
 
-## Akun Demo Per Role
-| Role | Username | Sandi Default | Wewenang Utama |
-| :--- | :--- | :--- | :--- |
-| Warehouse Supervisor | `spv_gudang` | `123456` | Approve MR -> PR, Approve Investigasi Susut |
-| Warehouse Staff | `gudang1` | `123456` | Goods Receipt & QC Kadar, Goods Issue SPK |
-| Production Staff | `produksi1` | `123456` | Rilis SPK Baru, Setor FG & Scrap |
-| Purchasing Staff | `purchasing1` | `123456` | Konversi PR menjadi PO |
-| Sales Staff | `sales1` | `123456` | Buat Sales Order, Kirim Barang & Faktur |
-| Finance Staff | `finance1` | `123456` | Audit & Rekonsiliasi Buku Jurnal Umum |
+## Pembagian Peran & Wewenang
+| Role | Wewenang Utama |
+| :--- | :--- |
+| Warehouse Supervisor | Approve MR -> PR, Approve Investigasi Susut |
+| Warehouse Staff | Goods Receipt & QC Kadar, Goods Issue SPK |
+| Production Staff | Rilis SPK Baru, Setor FG & Scrap |
+| Purchasing Staff | Konversi PR menjadi PO |
+| Sales Staff | Buat Sales Order, Kirim Barang & Faktur |
+| Finance Staff | Audit & Rekonsiliasi Buku Jurnal Umum |
 
 ## Menjalankan Secara Lokal
 ```bash

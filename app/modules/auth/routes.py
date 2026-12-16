@@ -15,7 +15,6 @@ ROLE_META = {
         "home_endpoint": "inventory.dashboard",
         "accent": "#c69749",
         "icon": "bi-shield-check",
-        "demo_user": "spv_gudang",
     },
     "warehouse_staff": {
         "label": "Warehouse Staff",
@@ -26,7 +25,6 @@ ROLE_META = {
         "home_endpoint": "inventory.dashboard",
         "accent": "#3b6ea5",
         "icon": "bi-box-seam",
-        "demo_user": "gudang1",
     },
     "production_staff": {
         "label": "Production Staff",
@@ -37,7 +35,6 @@ ROLE_META = {
         "home_endpoint": "production.index",
         "accent": "#6d597a",
         "icon": "bi-gear-wide-connected",
-        "demo_user": "produksi1",
     },
     "purchasing_staff": {
         "label": "Purchasing Staff",
@@ -48,7 +45,6 @@ ROLE_META = {
         "home_endpoint": "procurement.index",
         "accent": "#2f6f73",
         "icon": "bi-bag-check",
-        "demo_user": "purchasing1",
     },
     "sales_staff": {
         "label": "Sales Staff",
@@ -59,7 +55,6 @@ ROLE_META = {
         "home_endpoint": "sales.index",
         "accent": "#8c5a3c",
         "icon": "bi-graph-up-arrow",
-        "demo_user": "sales1",
     },
     "finance_staff": {
         "label": "Finance Staff",
@@ -70,7 +65,6 @@ ROLE_META = {
         "home_endpoint": "finance.index",
         "accent": "#334e68",
         "icon": "bi-journal-text",
-        "demo_user": "finance1",
     },
     "admin": {
         "label": "System Administrator",
@@ -81,7 +75,6 @@ ROLE_META = {
         "home_endpoint": "inventory.dashboard",
         "accent": "#b48332",
         "icon": "bi-layers",
-        "demo_user": "",
     },
 }
 

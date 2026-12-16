@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
   <title>Masuk Portal — ERP PT Megah Abadi</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -87,9 +88,7 @@
               type="button"
               class="glass-role-btn {% if selected_role == rkey %}is-selected{% endif %}"
               data-role="{{ rkey }}"
-              data-label="{{ r.label }}"
               data-desc="{{ r.description }}"
-              data-demo-user="{{ r.demo_user }}"
               onclick="selectRoleCard(this)"
             >
               <i class="bi {{ r.icon }}"></i>
@@ -101,10 +100,9 @@
           {% endfor %}
         </div>
 
-        <!-- Duty & Demo Account Hint -->
+        <!-- Duty Note -->
         <div class="glass-duty-note">
           <div id="roleInfoDesc">{{ roles[selected_role].description }}</div>
-          <span class="font-mono-num flex-shrink-0" style="color: var(--erp-gold-bright);" id="roleDemoHint">{{ roles[selected_role].demo_user }}</span>
         </div>
 
         <!-- Minimalist Underlined Inputs -->
@@ -117,7 +115,7 @@
               id="usernameInput"
               name="username"
               value="{{ username }}"
-              placeholder="Masukkan username ({{ roles[selected_role].demo_user }})"
+              placeholder="Masukkan username akun Anda"
               autocomplete="username"
               required
             >
@@ -147,10 +145,6 @@
             <span>Sign in</span>
             <i class="bi bi-arrow-right"></i>
           </button>
-          <button type="button" class="btn-glass-link" onclick="fillDemoAccount()">
-            <i class="bi bi-key"></i>
-            <span>Isi akun demo (<span id="demoBtnRole">{{ roles[selected_role].short }}</span>)</span>
-          </button>
         </div>
       </form>
     </section>
@@ -158,31 +152,12 @@
 </div>
 
 <script>
-  let activeDemoUser = "{{ roles[selected_role].demo_user }}";
-
   function selectRoleCard(btn) {
     document.querySelectorAll(".glass-role-btn").forEach((el) => el.classList.remove("is-selected"));
     btn.classList.add("is-selected");
 
-    const role = btn.dataset.role;
-    const desc = btn.dataset.desc;
-    const label = btn.dataset.label;
-    activeDemoUser = btn.dataset.demoUser || "";
-
-    document.getElementById("selectedRoleInput").value = role;
-    document.getElementById("roleInfoDesc").textContent = desc;
-    document.getElementById("roleDemoHint").textContent = activeDemoUser;
-    document.getElementById("demoBtnRole").textContent = label;
-    document.getElementById("usernameInput").placeholder = activeDemoUser
-      ? `Masukkan username (${activeDemoUser})`
-      : "Masukkan username";
-  }
-
-  function fillDemoAccount() {
-    if (!activeDemoUser) return;
-    document.getElementById("usernameInput").value = activeDemoUser;
-    document.getElementById("passwordInput").value = "123456";
-    document.getElementById("usernameInput").focus();
+    document.getElementById("selectedRoleInput").value = btn.dataset.role;
+    document.getElementById("roleInfoDesc").textContent = btn.dataset.desc;
   }
 
   function togglePassword() {
