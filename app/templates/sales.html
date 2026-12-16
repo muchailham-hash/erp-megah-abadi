@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Sales &amp; Distribusi{% endblock %}
+{% block page_title %}Sales &amp; Distribution{% endblock %}
+{% block page_subtitle %}Cek ketersediaan barang jadi (ATP), pembuatan Sales Order, pengiriman Surat Jalan, dan jurnal otomatis{% endblock %}
+
+{% block content %}
+{% set can_sales = current_role in ['sales_staff', 'admin'] %}
+
+{% set ns = namespace(atp_pcs=0, confirmed=0, invoiced=0, revenue=0.0) %}
+{% for fg in fg_atp %}{% set ns.atp_pcs = ns.atp_pcs + (fg.atp_pcs|int) %}{% endfor %}
+{% for o in orders %}
+  {% set ns.revenue = ns.revenue + (o.total_amount|float) %}
+  {% if o.status == 'Confirmed' %}{% set ns.confirmed = ns.confirmed + 1 %}
+  {% else %}{% set ns.invoiced = ns.invoiced + 1 %}{% endif %}
+{% endfor %}
+
+{% if not can_sales %}
+<div class="erp-readonly-notice">
+  <i class="bi bi-shield-lock fs-5"></i>
+  <div>
+    <strong>Mode Pantau:</strong> Anda login sebagai <strong>{{ current_role_meta.get('label', current_role) }}</strong>. Pembuatan Sales Order dan pengiriman barang/faktur khusus untuk <strong>Sales Staff</strong>.
+  </div>
+</div>
+{% endif %}
+
+<!-- WORKFLOW STRIP -->
+<div class="erp-flow-bar">
+  <span class="fw-semibold text-emphasis me-1"><i class="bi bi-diagram-3 me-1 text-gold"></i>Alur Penjualan:</span>
+  <span class="erp-flow-step is-current">1. Cek ATP Barang Jadi</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step is-current">2. Buat SO &amp; Reservasi</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step is-current">3. Surat Jalan &amp; Faktur</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step">4. Auto-Jurnal HPP &amp; Piutang</span>
+</div>
+
+<!-- KPI CARDS -->
+<div class="row g-2 g-md-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total ATP Barang Jadi</div>
+        <div class="kpi-value font-mono-num">{{ ns.atp_pcs }} pcs</div>
+        <div class="kpi-meta">Siap dijual dari {{ fg_atp|length }} SKU FG</div>
+      </div>
+      <div class="kpi-icon kpi-icon-gold"><i class="bi bi-gem"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Menunggu Pengiriman</div>
+        <div class="kpi-value font-mono-num">{{ ns.confirmed }}</div>
+        <div class="kpi-meta">Status Confirmed (tereservasi)</div>
+      </div>
+      <div class="kpi-icon kpi-icon-amber"><i class="bi bi-box-seam"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Terkirim &amp; Invoiced</div>
+        <div class="kpi-value font-mono-num text-steel">{{ ns.invoiced }}</div>
+        <div class="kpi-meta">Surat Jalan &amp; faktur tercatat</div>
+      </div>
+      <div class="kpi-icon kpi-icon-steel"><i class="bi bi-truck"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total Nilai SO</div>
+        <div class="kpi-value font-mono-num" style="font-size: 1.18rem;">Rp {{ "{:,.0f}".format(ns.revenue) }}</div>
+        <div class="kpi-meta">{{ orders|length }} total pesanan</div>
+      </div>
+      <div class="kpi-icon kpi-icon-navy"><i class="bi bi-cash-stack"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- FORM CREATE SO -->
+<div class="erp-card mb-4">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-cart-plus"></i> Buat Sales Order (SO) Baru</h2>
+      <p class="erp-card-subtitle">Wewenang khusus <strong>Sales Staff</strong>. Stok barang jadi dicek terhadap ATP dan langsung direservasi.</p>
+    </div>
+    <span class="pill pill-gold"><i class="bi bi-graph-up-arrow"></i> Sales Staff</span>
+  </div>
+  <div class="erp-card-body">
+    <form action="{{ url_for('sales.create_so') }}" method="POST" class="row g-3 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label">Nama Pelanggan / Toko</label>
+        <input type="text" name="customer_name" class="form-control" value="PT Toko Emas Jaya" required {% if not can_sales %}disabled{% endif %}>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Produk Barang Jadi (ATP)</label>
+        <select name="item_id" class="form-select" {% if not can_sales %}disabled{% endif %}>
+          {% for fg in fg_atp %}
+          <option value="{{ fg.id }}">{{ fg.item_code }} — {{ fg.item_name }} (ATP: {{ fg.atp_pcs }} pcs / {{ "%.2f"|format(fg.atp_gram) }}g)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-md-2">
+        <label class="form-label">Qty (Pcs)</label>
+        <input type="number" min="1" name="qty_pcs" class="form-control font-mono-num" value="10" required {% if not can_sales %}disabled{% endif %}>
+      </div>
+      <div class="col-sm-5 col-md-2">
+        <label class="form-label">Harga Satuan (Rp)</label>
+        <input type="number" min="0" name="unit_price" class="form-control font-mono-num" value="6500000" required {% if not can_sales %}disabled{% endif %}>
+      </div>
+      <div class="col-sm-3 col-md-1">
+        {% if can_sales %}
+          <button class="btn btn-erp-gold w-100" title="Buat Sales Order"><i class="bi bi-check2"></i></button>
+        {% else %}
+          <button type="button" class="btn btn-outline-secondary w-100" disabled title="Khusus Sales Staff"><i class="bi bi-lock"></i></button>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- DAFTAR SO -->
+<div class="erp-card">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-bag-check"></i> Daftar Sales Order &amp; Pengiriman</h2>
+      <p class="erp-card-subtitle">Wewenang khusus <strong>Sales Staff</strong> untuk menerbitkan Surat Jalan, memotong stok FG, dan mencatat jurnal HPP + Piutang.</p>
+    </div>
+    <div class="search-input-wrap">
+      <i class="bi bi-search"></i>
+      <input type="text" id="soSearch" class="form-control form-control-sm" placeholder="Cari No SO, pelanggan..." oninput="filterTable('soSearch', 'soTable')">
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table erp-table align-middle" id="soTable">
+      <thead>
+        <tr>
+          <th>No SO</th>
+          <th>Pelanggan</th>
+          <th>Item</th>
+          <th class="text-end">Qty</th>
+          <th class="text-end">Total Nilai</th>
+          <th>Status</th>
+          <th class="text-end">Aksi Pengiriman</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in orders %}
+        <tr data-search-row>
+          <td class="font-mono-num fw-bold">{{ o.so_no }}</td>
+          <td class="fw-medium">{{ o.customer_name }}</td>
+          <td>
+            <div class="font-mono-num fw-semibold small">{{ o.item_code }}</div>
+            <div class="text-muted" style="font-size: 0.75rem;">{{ o.item_name }}</div>
+          </td>
+          <td class="text-end font-mono-num">{{ o.qty_pcs }} pcs</td>
+          <td class="text-end font-mono-num fw-semibold">Rp {{ "{:,.0f}".format(o.total_amount) }}</td>
+          <td>
+            {% if o.status == 'Confirmed' %}
+              <span class="pill pill-amber"><i class="bi bi-clock"></i> Confirmed</span>
+            {% elif o.status == 'Invoiced' %}
+              <span class="pill pill-steel"><i class="bi bi-check-circle"></i> Invoiced</span>
+            {% else %}
+              <span class="pill pill-neutral">{{ o.status }}</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if o.status == 'Confirmed' %}
+              {% if can_sales %}
+                <form action="{{ url_for('sales.deliver_so', so_id=o.id) }}" method="POST">
+                  <button class="btn btn-sm btn-erp-primary">
+                    <i class="bi bi-truck me-1"></i>Kirim &amp; Faktur
+                  </button>
+                </form>
+              {% else %}
+                <span class="pill pill-neutral"><i class="bi bi-lock"></i> Sales Staff</span>
+              {% endif %}
+            {% else %}
+              <span class="text-muted small"><i class="bi bi-check2-all me-1"></i>Terkirim</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty-state"><i class="bi bi-cart"></i>Belum ada Sales Order tercatat.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

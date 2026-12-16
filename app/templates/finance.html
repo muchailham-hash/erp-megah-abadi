@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Finance &amp; Jurnal{% endblock %}
+{% block page_title %}Finance &amp; Accounting{% endblock %}
+{% block page_subtitle %}Buku jurnal umum otomatis dari seluruh transaksi Inventory, Produksi, dan Sales{% endblock %}
+
+{% block content %}
+{% set ns = namespace(total_amount=0.0, inv_count=0, sales_count=0) %}
+{% for j in journals %}
+  {% set ns.total_amount = ns.total_amount + (j.amount|float) %}
+  {% if j.ref_module == 'INVENTORY' %}{% set ns.inv_count = ns.inv_count + 1 %}
+  {% elif j.ref_module == 'SALES' %}{% set ns.sales_count = ns.sales_count + 1 %}{% endif %}
+{% endfor %}
+
+<!-- KPI CARDS -->
+<div class="row g-2 g-md-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total Entri Jurnal</div>
+        <div class="kpi-value font-mono-num">{{ journals|length }}</div>
+        <div class="kpi-meta">Tercatat otomatis real-time</div>
+      </div>
+      <div class="kpi-icon kpi-icon-navy"><i class="bi bi-journal-bookmark"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Jurnal Inventory &amp; WIP</div>
+        <div class="kpi-value font-mono-num">{{ ns.inv_count }}</div>
+        <div class="kpi-meta">GR, GI, FG, Scrap, Susut, HPP</div>
+      </div>
+      <div class="kpi-icon kpi-icon-gold"><i class="bi bi-box-seam"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Jurnal Penjualan</div>
+        <div class="kpi-value font-mono-num">{{ ns.sales_count }}</div>
+        <div class="kpi-meta">Faktur Piutang &amp; Pendapatan</div>
+      </div>
+      <div class="kpi-icon kpi-icon-steel"><i class="bi bi-receipt"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total Perputaran Jurnal</div>
+        <div class="kpi-value font-mono-num" style="font-size: 1.15rem;">Rp {{ "{:,.0f}".format(ns.total_amount) }}</div>
+        <div class="kpi-meta">Akumulasi nominal debit = kredit</div>
+      </div>
+      <div class="kpi-icon kpi-icon-plum"><i class="bi bi-bank"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- GENERAL LEDGER TABLE -->
+<div class="erp-card">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-journal-text"></i> Buku Jurnal Umum Otomatis</h2>
+      <p class="erp-card-subtitle">Setiap transaksi gudang dan penjualan langsung menghasilkan pasangan akun Debit &amp; Kredit yang seimbang.</p>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="btn-group btn-group-sm" role="group" aria-label="Filter modul">
+        <button type="button" class="btn btn-outline-secondary active" onclick="filterJournalModule('ALL', this)">Semua</button>
+        <button type="button" class="btn btn-outline-secondary" onclick="filterJournalModule('INVENTORY', this)">Inventory</button>
+        <button type="button" class="btn btn-outline-secondary" onclick="filterJournalModule('SALES', this)">Sales</button>
+      </div>
+      <div class="search-input-wrap">
+        <i class="bi bi-search"></i>
+        <input type="text" id="journalSearch" class="form-control form-control-sm" placeholder="Cari no jurnal, akun, ket..." oninput="applyJournalFilters()">
+      </div>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table erp-table align-middle" id="journalTable">
+      <thead>
+        <tr>
+          <th>No Jurnal</th>
+          <th>Modul</th>
+          <th>Dokumen Ref</th>
+          <th>Keterangan</th>
+          <th>Akun Debit</th>
+          <th>Akun Kredit</th>
+          <th class="text-end">Nominal (Rp)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for j in journals %}
+        <tr data-search-row data-module="{{ j.ref_module }}">
+          <td class="font-mono-num small fw-semibold">{{ j.journal_no }}</td>
+          <td>
+            {% if j.ref_module == 'SALES' %}
+              <span class="pill pill-steel">SALES</span>
+            {% elif j.ref_module == 'INVENTORY' %}
+              <span class="pill pill-gold">INVENTORY</span>
+            {% else %}
+              <span class="pill pill-navy">{{ j.ref_module }}</span>
+            {% endif %}
+          </td>
+          <td class="font-mono-num small">{{ j.ref_doc }}</td>
+          <td>{{ j.description }}</td>
+          <td>
+            <span class="d-inline-flex align-items-center gap-1 fw-semibold text-steel">
+              <i class="bi bi-arrow-up-right-circle-fill small"></i> {{ j.debit_account }}
+            </span>
+          </td>
+          <td>
+            <span class="d-inline-flex align-items-center gap-1 fw-semibold text-rust">
+              <i class="bi bi-arrow-down-left-circle-fill small"></i> {{ j.credit_account }}
+            </span>
+          </td>
+          <td class="text-end font-mono-num fw-bold">Rp {{ "{:,.0f}".format(j.amount) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty-state"><i class="bi bi-journal"></i>Belum ada entri jurnal tercatat.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let activeModuleFilter = "ALL";
+
+  function filterJournalModule(mod, btn) {
+    activeModuleFilter = mod;
+    btn.parentElement.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    applyJournalFilters();
+  }
+
+  function applyJournalFilters() {
+    const q = (document.getElementById("journalSearch").value || "").toLowerCase().trim();
+    const rows = document.querySelectorAll("#journalTable tbody tr[data-search-row]");
+    rows.forEach((row) => {
+      const mod = row.dataset.module || "";
+      const modMatch = activeModuleFilter === "ALL" || mod === activeModuleFilter;
+      const textMatch = !q || row.textContent.toLowerCase().includes(q);
+      row.style.display = modMatch && textMatch ? "" : "none";
+    });
+  }
+</script>
+{% endblock %}

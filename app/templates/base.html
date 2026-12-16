@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}ERP PT Megah Abadi{% endblock %} — PT Megah Abadi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+  <script>
+    (function () {
+      var saved = localStorage.getItem("erp-theme") || "dark";
+      document.documentElement.setAttribute("data-theme", saved);
+    })();
+  </script>
+</head>
+<body>
+{% set hero_blur_url = url_for('static', filename='img/erp-campus-hero-blur.jpg') %}
+<div class="erp-app-backdrop" style="background-image: url('{{ hero_blur_url }}');"></div>
+<div class="erp-app-veil"></div>
+<div class="erp-backdrop" id="sidebarBackdrop" onclick="toggleSidebar(false)"></div>
+
+<div class="erp-shell">
+  <!-- SIDEBAR -->
+  <aside class="erp-sidebar" id="erpSidebar">
+    <div class="erp-brand justify-content-between">
+      <a class="d-flex align-items-center gap-3 text-decoration-none text-white" href="{{ url_for('index') }}">
+        <div class="erp-brand-mark">
+          <i class="bi bi-gem"></i>
+        </div>
+        <div>
+          <div class="erp-brand-title">PT Megah Abadi</div>
+          <div class="erp-brand-sub">Jewelry ERP</div>
+        </div>
+      </a>
+      <button type="button" class="btn-glass-icon d-lg-none" onclick="toggleSidebar(false)" aria-label="Tutup menu">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <!-- ACTIVE USER -->
+    <div class="erp-user-panel">
+      <div class="erp-avatar" style="background: {{ current_role_meta.get('accent', '#b88836') }};">
+        {{ (session.get('full_name') or 'U')[:2]|upper }}
+      </div>
+      <div class="min-w-0">
+        <div class="erp-user-name">{{ session.get('full_name', 'Pengguna') }}</div>
+        <div class="erp-user-role">
+          <i class="bi {{ current_role_meta.get('icon', 'bi-person') }} me-1"></i>{{ current_role_meta.get('label', current_role) }}
+        </div>
+      </div>
+    </div>
+
+    <div class="erp-nav-section">Modul Terintegrasi</div>
+    <ul class="erp-nav">
+      {% set ep = request.endpoint or '' %}
+      <li>
+        <a class="erp-nav-link {% if ep.startswith('inventory.') %}active{% endif %}" href="{{ url_for('inventory.dashboard') }}">
+          <i class="bi bi-box-seam"></i>
+          <span>Inventory &amp; Gudang</span>
+          {% if current_role in ['warehouse_supervisor', 'warehouse_staff'] %}
+            <span class="erp-nav-tag">Utama</span>
+          {% endif %}
+        </a>
+      </li>
+      <li>
+        <a class="erp-nav-link {% if ep.startswith('production.') %}active{% endif %}" href="{{ url_for('production.index') }}">
+          <i class="bi bi-gear-wide-connected"></i>
+          <span>Production Planning</span>
+          {% if current_role == 'production_staff' %}
+            <span class="erp-nav-tag">Utama</span>
+          {% endif %}
+        </a>
+      </li>
+      <li>
+        <a class="erp-nav-link {% if ep.startswith('procurement.') %}active{% endif %}" href="{{ url_for('procurement.index') }}">
+          <i class="bi bi-bag-check"></i>
+          <span>Procurement</span>
+          {% if current_role == 'purchasing_staff' %}
+            <span class="erp-nav-tag">Utama</span>
+          {% endif %}
+        </a>
+      </li>
+      <li>
+        <a class="erp-nav-link {% if ep.startswith('sales.') %}active{% endif %}" href="{{ url_for('sales.index') }}">
+          <i class="bi bi-graph-up-arrow"></i>
+          <span>Sales &amp; Distribusi</span>
+          {% if current_role == 'sales_staff' %}
+            <span class="erp-nav-tag">Utama</span>
+          {% endif %}
+        </a>
+      </li>
+      <li>
+        <a class="erp-nav-link {% if ep.startswith('finance.') %}active{% endif %}" href="{{ url_for('finance.index') }}">
+          <i class="bi bi-journal-text"></i>
+          <span>Finance &amp; Jurnal</span>
+          {% if current_role == 'finance_staff' %}
+            <span class="erp-nav-tag">Utama</span>
+          {% endif %}
+        </a>
+      </li>
+    </ul>
+
+    <!-- ACTIVE ROLE DUTIES -->
+    {% if current_role_meta.get('duties') %}
+    <div class="erp-sidebar-duties">
+      <div class="erp-sidebar-duties-title"><i class="bi bi-check2-square me-1"></i>Wewenang Anda</div>
+      <ul class="list-unstyled mb-0">
+        {% for d in current_role_meta.get('duties', []) %}
+        <li><i class="bi bi-dot text-warning fs-5 lh-1"></i><span>{{ d }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <div class="erp-sidebar-footer">
+      <form action="{{ url_for('auth.logout') }}" method="POST">
+        <button type="submit" class="erp-logout-btn">
+          <i class="bi bi-box-arrow-right"></i>
+          <span>Keluar ke Halaman Login</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <div class="erp-main">
+    <header class="erp-topbar">
+      <div class="d-flex align-items-center gap-3 min-w-0">
+        <button type="button" class="btn-glass-icon d-lg-none" onclick="toggleSidebar(true)" aria-label="Buka menu">
+          <i class="bi bi-list fs-5"></i>
+        </button>
+        <div class="min-w-0">
+          <h1 class="erp-topbar-title text-truncate">{% block page_title %}Dashboard ERP{% endblock %}</h1>
+          <div class="erp-topbar-sub d-none d-md-block text-truncate">{% block page_subtitle %}Sistem ERP Manufaktur Perhiasan PT Megah Abadi{% endblock %}</div>
+        </div>
+      </div>
+
+      <!-- QUICK SWITCH ROLE + LOGOUT -->
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <form action="{{ url_for('auth.switch_role') }}" method="POST" class="quick-switch-wrap">
+          <i class="bi bi-arrow-left-right"></i>
+          <span class="quick-switch-label">Quick Switch:</span>
+          <select name="role" class="quick-switch-select" onchange="this.form.submit()" aria-label="Ganti Role Cepat">
+            {% for rkey in role_order %}
+              <option value="{{ rkey }}" {% if current_role == rkey %}selected{% endif %}>
+                {{ all_roles[rkey].label }}
+              </option>
+            {% endfor %}
+          </select>
+        </form>
+
+        <button type="button" class="btn-glass-icon" id="themeToggleBtn" onclick="toggleTheme()" title="Ganti Dark / Light Mode" aria-label="Ganti tema">
+          <i class="bi bi-sun" id="themeToggleIcon"></i>
+        </button>
+
+        <form action="{{ url_for('auth.logout') }}" method="POST" class="d-inline">
+          <button type="submit" class="btn-glass-icon" title="Keluar ke halaman login">
+            <i class="bi bi-box-arrow-right"></i>
+          </button>
+        </form>
+      </div>
+    </header>
+
+    <main class="erp-content">
+      <!-- ARCHITECTURAL HEADER STRIP HARMONIZED WITH LOGIN -->
+      <div class="erp-hero-strip" style="background-image: url('{{ url_for('static', filename='img/erp-campus-hero.jpg') }}');">
+        <div class="erp-hero-strip-inner">
+          <div>
+            <div class="small text-uppercase fw-semibold" style="color: var(--erp-gold-bright); letter-spacing: 0.08em;">
+              <i class="bi {{ current_role_meta.get('icon', 'bi-person-badge') }} me-1"></i>
+              {{ current_role_meta.get('label', current_role) }} &bull; {{ current_role_meta.get('department', 'ERP') }}
+            </div>
+            <div class="fw-semibold mt-1" style="font-size: 0.94rem; color: rgba(248, 250, 252, 0.92);">
+              {{ current_role_meta.get('description', '') }}
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% for d in current_role_meta.get('duties', []) %}
+              <span class="pill" style="background: rgba(222, 181, 102, 0.22); color: #f7e4bc; border: 1px solid rgba(222, 181, 102, 0.4);">
+                <i class="bi bi-check2-circle"></i> {{ d }}
+              </span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="d-flex flex-column gap-2 mb-4">
+            {% for cat, msg in messages %}
+              {% set icon_map = {'success': 'bi-check-circle-fill', 'danger': 'bi-exclamation-octagon-fill', 'warning': 'bi-exclamation-triangle-fill', 'info': 'bi-info-circle-fill'} %}
+              <div class="erp-alert erp-alert-{{ cat }} alert alert-dismissible fade show mb-0" role="alert">
+                <i class="bi {{ icon_map.get(cat, 'bi-info-circle-fill') }} fs-5 flex-shrink-0"></i>
+                <div class="flex-grow-1">{{ msg }}</div>
+                <button type="button" class="btn-close position-static ms-2" data-bs-dismiss="alert" aria-label="Tutup"></button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  function syncThemeIcon() {
+    const theme = document.documentElement.getAttribute("data-theme") || "dark";
+    const icon = document.getElementById("themeToggleIcon");
+    const btn = document.getElementById("themeToggleBtn");
+    if (!icon || !btn) return;
+    if (theme === "light") {
+      icon.className = "bi bi-moon-stars";
+      btn.title = "Beralih ke Dark Mode";
+    } else {
+      icon.className = "bi bi-sun";
+      btn.title = "Beralih ke Light Mode";
+    }
+  }
+
+  function toggleTheme() {
+    const current = document.documentElement.getAttribute("data-theme") || "dark";
+    const next = current === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("erp-theme", next);
+    syncThemeIcon();
+  }
+
+  syncThemeIcon();
+
+  function toggleSidebar(open) {
+    document.getElementById("erpSidebar").classList.toggle("is-open", open);
+    document.getElementById("sidebarBackdrop").classList.toggle("is-open", open);
+  }
+
+  function filterTable(inputId, tableId) {
+    const query = (document.getElementById(inputId).value || "").toLowerCase().trim();
+    const rows = document.querySelectorAll(`#${tableId} tbody tr[data-search-row]`);
+    rows.forEach((row) => {
+      const text = row.textContent.toLowerCase();
+      row.style.display = !query || text.includes(query) ? "" : "none";
+    });
+  }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Procurement{% endblock %}
+{% block page_title %}Procurement &amp; Purchasing{% endblock %}
+{% block page_subtitle %}Konversi Purchase Request otomatis dari Inventory menjadi Purchase Order ke vendor logam mulia{% endblock %}
+
+{% block content %}
+{% set can_proc = current_role in ['purchasing_staff', 'admin'] %}
+
+{% set ns = namespace(open_pr=0, open_po=0, closed_po=0) %}
+{% for pr in prs %}{% if pr.status == 'Open' %}{% set ns.open_pr = ns.open_pr + 1 %}{% endif %}{% endfor %}
+{% for po in pos %}
+  {% if po.status == 'Closed' %}{% set ns.closed_po = ns.closed_po + 1 %}
+  {% else %}{% set ns.open_po = ns.open_po + 1 %}{% endif %}
+{% endfor %}
+
+{% if not can_proc %}
+<div class="erp-readonly-notice">
+  <i class="bi bi-shield-lock fs-5"></i>
+  <div>
+    <strong>Mode Pantau:</strong> Anda login sebagai <strong>{{ current_role_meta.get('label', current_role) }}</strong>. Penerbitan Purchase Order khusus untuk <strong>Purchasing Staff</strong>.
+  </div>
+</div>
+{% endif %}
+
+<!-- WORKFLOW STRIP -->
+<div class="erp-flow-bar">
+  <span class="fw-semibold text-emphasis me-1"><i class="bi bi-diagram-3 me-1 text-gold"></i>Alur Pengadaan:</span>
+  <span class="erp-flow-step">1. MR Disetujui SPV</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step is-current">2. Purchase Request (PR)</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step is-current">3. Terbitkan PO (Purchasing)</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step">4. Goods Receipt (Staf Gudang)</span>
+</div>
+
+<!-- KPI CARDS -->
+<div class="row g-2 g-md-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">PR Terbuka</div>
+        <div class="kpi-value font-mono-num {% if ns.open_pr > 0 %}text-gold{% endif %}">{{ ns.open_pr }}</div>
+        <div class="kpi-meta">Dari total {{ prs|length }} PR masuk</div>
+      </div>
+      <div class="kpi-icon kpi-icon-amber"><i class="bi bi-inbox-fill"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">PO Berjalan</div>
+        <div class="kpi-value font-mono-num">{{ ns.open_po }}</div>
+        <div class="kpi-meta">Menunggu penerimaan (GR)</div>
+      </div>
+      <div class="kpi-icon kpi-icon-steel"><i class="bi bi-cart-check"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">PO Selesai (Closed)</div>
+        <div class="kpi-value font-mono-num text-steel">{{ ns.closed_po }}</div>
+        <div class="kpi-meta">Sudah diterima &amp; lolos QC</div>
+      </div>
+      <div class="kpi-icon kpi-icon-navy"><i class="bi bi-patch-check"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Vendor Terdaftar</div>
+        <div class="kpi-value font-mono-num">{{ vendors|length }}</div>
+        <div class="kpi-meta">Mitra pemasok aktif</div>
+      </div>
+      <div class="kpi-icon kpi-icon-gold"><i class="bi bi-building"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- PR QUEUE -->
+<div class="erp-card mb-4">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-file-earmark-plus"></i> Purchase Request (PR) dari Kekurangan Gudang</h2>
+      <p class="erp-card-subtitle">Wewenang khusus <strong>Purchasing Staff</strong> untuk memilih vendor dan menerbitkan PO.</p>
+    </div>
+    <span class="pill pill-steel"><i class="bi bi-bag-check"></i> Purchasing Staff</span>
+  </div>
+  <div class="erp-card-body">
+    {% for pr in prs %}
+    <form action="{{ url_for('procurement.create_po') }}" method="POST" class="row g-3 align-items-center erp-subcard mx-0 mb-2 {% if pr.status != 'Open' %}is-muted{% endif %}">
+      <div class="col-lg-4">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="font-mono-num fw-bold text-emphasis">{{ pr.pr_no }}</span>
+          <span class="pill pill-neutral font-mono-num" style="font-size: 0.7rem;">{{ pr.mr_no }}</span>
+        </div>
+        <div class="small text-muted mt-1">
+          <strong class="text-emphasis font-mono-num">{{ pr.item_code }}</strong> &mdash; {{ pr.item_name }}
+          <span class="pill pill-gold font-mono-num ms-1">{{ pr.requested_gram }} g &bull; {{ pr.kadar_permil }}‰</span>
+        </div>
+      </div>
+      <input type="hidden" name="pr_id" value="{{ pr.id }}">
+      <input type="hidden" name="item_id" value="{{ pr.item_id }}">
+      <input type="hidden" name="weight_gram" value="{{ pr.requested_gram }}">
+      <input type="hidden" name="kadar_permil" value="{{ pr.kadar_permil }}">
+
+      <div class="col-sm-5 col-lg-3">
+        <label class="form-label mb-1" style="font-size: 0.72rem;">Vendor Pemasok</label>
+        <select name="vendor_id" class="form-select form-select-sm" {% if pr.status != 'Open' or not can_proc %}disabled{% endif %}>
+          {% for v in vendors %}<option value="{{ v.id }}">{{ v.vendor_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-lg-3">
+        <label class="form-label mb-1" style="font-size: 0.72rem;">Harga per Gram (Rp)</label>
+        <input type="number" name="unit_price" value="1000000" class="form-control form-control-sm font-mono-num" {% if pr.status != 'Open' or not can_proc %}disabled{% endif %}>
+      </div>
+      <div class="col-sm-3 col-lg-2 text-lg-end">
+        <label class="form-label mb-1 d-none d-sm-block" style="font-size: 0.72rem;">&nbsp;</label>
+        {% if pr.status == 'Open' %}
+          {% if can_proc %}
+            <button class="btn btn-sm btn-erp-primary w-100"><i class="bi bi-file-check me-1"></i>Terbitkan PO</button>
+          {% else %}
+            <span class="pill pill-neutral"><i class="bi bi-lock"></i> Purchasing Staff</span>
+          {% endif %}
+        {% else %}
+          <span class="pill pill-steel"><i class="bi bi-check-circle"></i> PO Terbit</span>
+        {% endif %}
+      </div>
+    </form>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-bag-check"></i>
+      <div>Belum ada Purchase Request masuk dari gudang.</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- DAFTAR PO -->
+<div class="erp-card">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-receipt"></i> Daftar Purchase Order (PO)</h2>
+      <p class="erp-card-subtitle">Riwayat seluruh PO yang diterbitkan dan status penerimaannya di gudang.</p>
+    </div>
+    <div class="search-input-wrap">
+      <i class="bi bi-search"></i>
+      <input type="text" id="poSearch" class="form-control form-control-sm" placeholder="Cari No PO, vendor, item..." oninput="filterTable('poSearch', 'poTable')">
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table erp-table align-middle" id="poTable">
+      <thead>
+        <tr>
+          <th>No PO</th>
+          <th>Vendor</th>
+          <th>Kode Item</th>
+          <th class="text-end">Berat</th>
+          <th class="text-end">Kadar</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for po in pos %}
+        <tr data-search-row>
+          <td class="font-mono-num fw-bold">{{ po.po_no }}</td>
+          <td class="fw-medium">{{ po.vendor_name }}</td>
+          <td class="font-mono-num">{{ po.item_code }}</td>
+          <td class="text-end font-mono-num">{{ po.weight_gram }} g</td>
+          <td class="text-end font-mono-num">{{ po.kadar_permil }}‰</td>
+          <td>
+            {% if po.status == 'Closed' %}
+              <span class="pill pill-steel"><i class="bi bi-check-circle"></i> Closed</span>
+            {% else %}
+              <span class="pill pill-gold"><i class="bi bi-truck"></i> {{ po.status }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty-state"><i class="bi bi-receipt-cutoff"></i>Belum ada Purchase Order diterbitkan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

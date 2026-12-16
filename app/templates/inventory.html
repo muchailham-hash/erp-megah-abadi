@@ -1,0 +1,429 @@
+{% extends "base.html" %}
+{% block title %}Inventory &amp; Gudang{% endblock %}
+{% block page_title %}Inventory &amp; Warehouse{% endblock %}
+{% block page_subtitle %}Saldo stok Dual-UoM (Gram &amp; Pcs), persetujuan MR, Goods Receipt &amp; QC kadar, serta Goods Issue SPK{% endblock %}
+
+{% block content %}
+{% set can_approve = current_role in ['warehouse_supervisor', 'admin'] %}
+{% set can_wh_ops = current_role in ['warehouse_staff', 'admin'] %}
+
+{% set ns = namespace(low_stock=0, total_gram=0.0, pending_mr=0, investigasi=0) %}
+{% for s in stocks %}
+  {% set avail = (s.phys_gram|float) - (s.res_gram|float) %}
+  {% set ns.total_gram = ns.total_gram + (s.phys_gram|float) %}
+  {% if avail < (s.min_stock_gram|float) %}{% set ns.low_stock = ns.low_stock + 1 %}{% endif %}
+{% endfor %}
+{% for m in mrs %}{% if m.status == 'MENUNGGU_APPROVAL' %}{% set ns.pending_mr = ns.pending_mr + 1 %}{% endif %}{% endfor %}
+{% for sh in shrinkages %}{% if sh.status == 'INVESTIGASI' %}{% set ns.investigasi = ns.investigasi + 1 %}{% endif %}{% endfor %}
+
+{% if not can_approve and not can_wh_ops %}
+<div class="erp-readonly-notice">
+  <i class="bi bi-shield-lock fs-5"></i>
+  <div>
+    <strong>Mode Pantau:</strong> Anda login sebagai <strong>{{ current_role_meta.get('label', current_role) }}</strong>. Approval MR &amp; susut khusus <strong>Warehouse Supervisor</strong>, sedangkan Goods Receipt &amp; Goods Issue khusus <strong>Warehouse Staff</strong>.
+  </div>
+</div>
+{% endif %}
+
+<!-- KPI SUMMARY -->
+<div class="row g-2 g-md-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total Fisik Gudang</div>
+        <div class="kpi-value font-mono-num">{{ "%.2f"|format(ns.total_gram) }} g</div>
+        <div class="kpi-meta">{{ stocks|length }} jenis item terdaftar</div>
+      </div>
+      <div class="kpi-icon kpi-icon-gold"><i class="bi bi-gem"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Stok Di Bawah Min</div>
+        <div class="kpi-value font-mono-num {% if ns.low_stock > 0 %}text-rust{% endif %}">{{ ns.low_stock }}</div>
+        <div class="kpi-meta">{% if ns.low_stock > 0 %}Perlu perhatian pengadaan{% else %}Semua item dalam batas aman{% endif %}</div>
+      </div>
+      <div class="kpi-icon {% if ns.low_stock > 0 %}kpi-icon-rust{% else %}kpi-icon-steel{% endif %}"><i class="bi bi-exclamation-triangle"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Antrean Gudang</div>
+        <div class="kpi-value font-mono-num">{{ ns.pending_mr + open_pos|length }}</div>
+        <div class="kpi-meta">{{ ns.pending_mr }} MR approval &bull; {{ open_pos|length }} PO siap GR</div>
+      </div>
+      <div class="kpi-icon kpi-icon-amber"><i class="bi bi-clipboard-check"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Investigasi Susut</div>
+        <div class="kpi-value font-mono-num {% if ns.investigasi > 0 %}text-rust{% endif %}">{{ ns.investigasi }}</div>
+        <div class="kpi-meta">Batas toleransi susut produksi 0.5%</div>
+      </div>
+      <div class="kpi-icon kpi-icon-plum"><i class="bi bi-speedometer2"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- 1. SALDO STOK REAL-TIME -->
+<div class="erp-card mb-4">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-box-seam"></i> 1. Saldo Stok Real-Time &amp; Reservasi</h2>
+      <p class="erp-card-subtitle">Pemantauan stok fisik, stok tereservasi SPK/SO, dan ketersediaan bebas (Dual-UoM).</p>
+    </div>
+    <div class="search-input-wrap">
+      <i class="bi bi-search"></i>
+      <input type="text" id="stockSearch" class="form-control form-control-sm" placeholder="Cari kode atau nama item..." oninput="filterTable('stockSearch', 'stockTable')">
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table erp-table align-middle" id="stockTable">
+      <thead>
+        <tr>
+          <th>Kode Item</th>
+          <th>Nama Item</th>
+          <th>Tipe</th>
+          <th class="text-end">Kadar</th>
+          <th class="text-end">Fisik (Pcs / Gram)</th>
+          <th class="text-end">Reservasi</th>
+          <th class="text-end">Tersedia (Gram)</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in stocks %}
+        {% set avail = (s.phys_gram|float) - (s.res_gram|float) %}
+        <tr data-search-row>
+          <td class="font-mono-num fw-semibold">{{ s.item_code }}</td>
+          <td class="fw-medium">{{ s.item_name }}</td>
+          <td>
+            <span class="pill {% if s.item_type == 'FG' %}pill-plum{% else %}pill-steel{% endif %}">{{ s.item_type }}</span>
+          </td>
+          <td class="text-end font-mono-num">{{ s.kadar_permil }}‰</td>
+          <td class="text-end font-mono-num">
+            <span>{{ s.phys_pcs }} pcs</span>
+            <span class="text-muted mx-1">/</span>
+            <strong>{{ "%.2f"|format(s.phys_gram) }} g</strong>
+          </td>
+          <td class="text-end font-mono-num text-muted">
+            {{ s.res_pcs }} pcs / {{ "%.2f"|format(s.res_gram) }} g
+          </td>
+          <td class="text-end font-mono-num fw-bold">{{ "%.2f"|format(avail) }} g</td>
+          <td>
+            {% if avail < (s.min_stock_gram|float) %}
+              <span class="pill pill-rust"><i class="bi bi-arrow-down-circle"></i> Di Bawah Min ({{ s.min_stock_gram }}g)</span>
+            {% else %}
+              <span class="pill pill-steel"><i class="bi bi-check-circle"></i> Aman</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty-state"><i class="bi bi-inbox"></i>Belum ada data master item stok.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 2 & 3. APPROVAL MR (SPV) + GOODS RECEIPT (WAREHOUSE STAFF) -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="erp-card h-100 d-flex flex-column">
+      <div class="erp-card-header">
+        <div>
+          <h2 class="erp-card-title"><i class="bi bi-clipboard2-check"></i> 2. Persetujuan Material Request</h2>
+          <p class="erp-card-subtitle">Wewenang khusus <strong>Warehouse Supervisor</strong> (otomatis terbit PR).</p>
+        </div>
+        <span class="pill pill-gold"><i class="bi bi-shield-check"></i> SPV Gudang</span>
+      </div>
+      <div class="table-responsive flex-grow-1" style="max-height: 360px;">
+        <table class="table erp-table align-middle">
+          <thead>
+            <tr>
+              <th>No MR / SPK</th>
+              <th>Item</th>
+              <th class="text-end">Kurang</th>
+              <th>Status</th>
+              <th class="text-end">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in mrs %}
+            <tr>
+              <td>
+                <div class="font-mono-num fw-semibold small">{{ m.mr_no }}</div>
+                <div class="font-mono-num text-muted" style="font-size: 0.74rem;">{{ m.spk_no }}</div>
+              </td>
+              <td>
+                <div class="font-mono-num fw-semibold small">{{ m.item_code }}</div>
+                <div class="text-muted text-truncate" style="max-width: 140px; font-size: 0.75rem;">{{ m.item_name }}</div>
+              </td>
+              <td class="text-end font-mono-num fw-semibold">{{ "%.2f"|format(m.requested_gram) }} g</td>
+              <td>
+                {% if m.status == 'MENUNGGU_APPROVAL' %}
+                  <span class="pill pill-amber">Menunggu</span>
+                {% elif m.status == 'APPROVED' %}
+                  <span class="pill pill-steel">Disetujui</span>
+                {% else %}
+                  <span class="pill pill-neutral">{{ m.status }}</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if m.status == 'MENUNGGU_APPROVAL' %}
+                  {% if can_approve %}
+                    <form action="{{ url_for('inventory.approve_mr', mr_id=m.id) }}" method="POST">
+                      <button class="btn btn-sm btn-erp-gold"><i class="bi bi-check2 me-1"></i>Approve</button>
+                    </form>
+                  {% else %}
+                    <span class="pill pill-neutral"><i class="bi bi-lock"></i> Khusus SPV</span>
+                  {% endif %}
+                {% else %}
+                  <span class="text-muted small">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty-state"><i class="bi bi-check2-all"></i>Tidak ada Material Request saat ini.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="erp-card h-100 d-flex flex-column">
+      <div class="erp-card-header">
+        <div>
+          <h2 class="erp-card-title"><i class="bi bi-truck"></i> 3. Goods Receipt &amp; QC Kadar Logam</h2>
+          <p class="erp-card-subtitle">Wewenang khusus <strong>Warehouse Staff</strong> (toleransi kadar &plusmn;5‰).</p>
+        </div>
+        <span class="pill pill-steel"><i class="bi bi-box-seam"></i> Warehouse Staff</span>
+      </div>
+      <div class="erp-card-body flex-grow-1" style="max-height: 360px; overflow-y: auto;">
+        {% for po in open_pos %}
+        <form action="{{ url_for('inventory.goods_receipt') }}" method="POST" class="erp-subcard mb-3">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <div class="font-mono-num fw-bold small text-emphasis">{{ po.po_no }} &bull; {{ po.item_code }}</div>
+              <div class="text-muted" style="font-size: 0.78rem;">{{ po.vendor_name }} &mdash; {{ po.item_name }}</div>
+            </div>
+            <span class="pill pill-gold font-mono-num">{{ po.weight_gram }}g &bull; {{ po.kadar_permil }}‰</span>
+          </div>
+          <input type="hidden" name="po_id" value="{{ po.id }}">
+          <input type="hidden" name="po_item_id" value="{{ po.po_item_id }}">
+          <input type="hidden" name="item_id" value="{{ po.item_id }}">
+          <input type="hidden" name="expected_kadar" value="{{ po.kadar_permil }}">
+          <input type="hidden" name="unit_price" value="{{ po.unit_price_per_gram }}">
+          <div class="row g-2 align-items-end">
+            <div class="col-sm-4">
+              <label class="form-label mb-1" style="font-size: 0.73rem;">Berat Aktual (g)</label>
+              <input type="number" step="0.01" name="actual_gram" value="{{ po.weight_gram }}" class="form-control form-control-sm font-mono-num" required {% if not can_wh_ops %}disabled{% endif %}>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label mb-1" style="font-size: 0.73rem;">Kadar Terukur (‰)</label>
+              <input type="number" name="actual_kadar" value="{{ po.kadar_permil }}" class="form-control form-control-sm font-mono-num" required {% if not can_wh_ops %}disabled{% endif %}>
+            </div>
+            <div class="col-sm-4">
+              {% if can_wh_ops %}
+                <button class="btn btn-sm btn-erp-primary w-100"><i class="bi bi-check2-circle me-1"></i>Post GR</button>
+              {% else %}
+                <button type="button" class="btn btn-sm btn-outline-secondary w-100" disabled><i class="bi bi-lock me-1"></i>Staf Gudang</button>
+              {% endif %}
+            </div>
+          </div>
+        </form>
+        {% else %}
+        <div class="empty-state">
+          <i class="bi bi-box2"></i>
+          <div>Tidak ada PO terbuka yang menunggu penerimaan gudang.</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. ANTREAN GOODS ISSUE SPK (WAREHOUSE STAFF) -->
+<div class="erp-card mb-4">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-box-arrow-up-right"></i> 4. Pengeluaran Bahan Baku Produksi (Goods Issue SPK)</h2>
+      <p class="erp-card-subtitle">Wewenang khusus <strong>Warehouse Staff</strong> untuk menyerahkan bahan baku dari gudang ke produksi (jurnal WIP).</p>
+    </div>
+    <span class="pill pill-steel"><i class="bi bi-box-seam"></i> Warehouse Staff</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table erp-table align-middle">
+      <thead>
+        <tr>
+          <th>No SPK</th>
+          <th>Produk FG</th>
+          <th class="text-end">Target</th>
+          <th>Status SPK</th>
+          <th class="text-end">Aksi Pengeluaran Bahan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for spk in active_spks %}
+        <tr>
+          <td class="font-mono-num fw-bold">{{ spk.spk_no }}</td>
+          <td>
+            <span class="fw-medium">{{ spk.item_name }}</span>
+            <span class="font-mono-num text-muted small ms-1">({{ spk.item_code }})</span>
+          </td>
+          <td class="text-end font-mono-num">{{ spk.target_qty_pcs }} pcs</td>
+          <td>
+            {% if spk.status == 'Material Siap' %}
+              <span class="pill pill-steel"><i class="bi bi-box-seam"></i> Material Siap</span>
+            {% else %}
+              <span class="pill pill-amber"><i class="bi bi-clock"></i> {{ spk.status }}</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if can_wh_ops %}
+              <form action="{{ url_for('production.issue_material', spk_id=spk.id) }}" method="POST">
+                <button class="btn btn-sm btn-erp-steel"><i class="bi bi-box-arrow-up-right me-1"></i>Post Goods Issue</button>
+              </form>
+            {% else %}
+              <span class="pill pill-neutral"><i class="bi bi-lock"></i> Khusus Warehouse Staff</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty-state"><i class="bi bi-check2-circle"></i>Tidak ada SPK aktif yang menunggu pengeluaran bahan baku.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 5. LOG SUSUT PRODUKSI (SPV APPROVAL) -->
+<div class="erp-card mb-4">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-activity"></i> 5. Verifikasi Selisih Gramasi &amp; Susut Produksi</h2>
+      <p class="erp-card-subtitle">Susut melebihi 0.5% ditandai Investigasi dan memerlukan persetujuan khusus <strong>Warehouse Supervisor</strong>.</p>
+    </div>
+    <span class="pill pill-gold"><i class="bi bi-shield-check"></i> SPV Gudang</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table erp-table align-middle">
+      <thead>
+        <tr>
+          <th>No SPK</th>
+          <th class="text-end">Gram Keluar</th>
+          <th class="text-end">Tercatat (FG + Scrap)</th>
+          <th class="text-end">Selisih / Susut</th>
+          <th>Status</th>
+          <th class="text-end">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sh in shrinkages %}
+        <tr>
+          <td class="font-mono-num fw-semibold">{{ sh.spk_no }}</td>
+          <td class="text-end font-mono-num">{{ "%.2f"|format(sh.issued_gram) }} g</td>
+          <td class="text-end font-mono-num">{{ "%.2f"|format(sh.accounted_gram) }} g</td>
+          <td class="text-end font-mono-num">
+            <strong>{{ sh.shrinkage_gram }} g</strong>
+            <span class="text-muted ms-1">({{ sh.shrinkage_pct }}%)</span>
+          </td>
+          <td>
+            {% if sh.status == 'INVESTIGASI' %}
+              <span class="pill pill-rust"><i class="bi bi-search"></i> Investigasi</span>
+            {% elif sh.status == 'DISETUJUI' %}
+              <span class="pill pill-gold"><i class="bi bi-shield-check"></i> Disetujui SPV</span>
+            {% else %}
+              <span class="pill pill-steel"><i class="bi bi-check-circle"></i> Normal</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if sh.status == 'INVESTIGASI' %}
+              {% if can_approve %}
+                <form action="{{ url_for('inventory.approve_shrinkage', sh_id=sh.id) }}" method="POST">
+                  <button class="btn btn-sm btn-erp-gold"><i class="bi bi-shield-check me-1"></i>Setujui</button>
+                </form>
+              {% else %}
+                <span class="pill pill-neutral"><i class="bi bi-lock"></i> Khusus SPV</span>
+              {% endif %}
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty-state"><i class="bi bi-clipboard-data"></i>Belum ada catatan susut produksi.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 6. KARTU STOK / MUTASI -->
+<div class="erp-card">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-arrow-left-right"></i> 6. Buku Mutasi Stok Otomatis (20 Terbaru)</h2>
+      <p class="erp-card-subtitle">Jejak audit keluar-masuk gudang yang terhubung langsung ke ID jurnal Finance.</p>
+    </div>
+    <div class="search-input-wrap">
+      <i class="bi bi-search"></i>
+      <input type="text" id="mvSearch" class="form-control form-control-sm" placeholder="Filter lot, tipe, item..." oninput="filterTable('mvSearch', 'mvTable')">
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table erp-table align-middle" id="mvTable">
+      <thead>
+        <tr>
+          <th>Lot / Referensi</th>
+          <th>Tipe Mutasi</th>
+          <th>Kode Item</th>
+          <th class="text-end">Delta Pcs</th>
+          <th class="text-end">Delta Gram</th>
+          <th class="text-end">Jurnal Finance</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for mv in movements %}
+        <tr data-search-row>
+          <td class="font-mono-num small fw-medium">{{ mv.ref_no }}</td>
+          <td>
+            {% if mv.movement_type == 'GR_PO' %}
+              <span class="pill pill-steel">GR_PO (Masuk)</span>
+            {% elif mv.movement_type == 'GI_PRODUCTION' %}
+              <span class="pill pill-amber">GI_PRODUCTION</span>
+            {% elif mv.movement_type == 'GI_SALES' %}
+              <span class="pill pill-plum">GI_SALES</span>
+            {% else %}
+              <span class="pill pill-neutral">{{ mv.movement_type }}</span>
+            {% endif %}
+          </td>
+          <td class="font-mono-num fw-semibold">{{ mv.item_code }}</td>
+          <td class="text-end font-mono-num {% if mv.qty_pcs_delta < 0 %}text-rust{% elif mv.qty_pcs_delta > 0 %}text-steel{% endif %}">
+            {{ "+" if mv.qty_pcs_delta > 0 else "" }}{{ mv.qty_pcs_delta }}
+          </td>
+          <td class="text-end font-mono-num fw-semibold {% if mv.weight_gram_delta < 0 %}text-rust{% elif mv.weight_gram_delta > 0 %}text-steel{% endif %}">
+            {{ "+" if mv.weight_gram_delta > 0 else "" }}{{ "%.2f"|format(mv.weight_gram_delta) }} g
+          </td>
+          <td class="text-end font-mono-num">
+            {% if mv.journal_id %}
+              <a href="{{ url_for('finance.index') }}" class="pill pill-navy text-decoration-none">#{{ mv.journal_id }}</a>
+            {% else %}
+              <span class="text-muted">-</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty-state"><i class="bi bi-journal-x"></i>Belum ada mutasi stok tercatat.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

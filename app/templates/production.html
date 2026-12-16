@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}Production Planning{% endblock %}
+{% block page_title %}Production Planning{% endblock %}
+{% block page_subtitle %}Penerbitan SPK, status pengeluaran bahan baku (GI), dan pelaporan hasil Barang Jadi serta scrap{% endblock %}
+
+{% block content %}
+{% set can_prod = current_role in ['production_staff', 'admin'] %}
+{% set can_gi = current_role in ['warehouse_staff', 'admin'] %}
+
+{% set ns = namespace(released=0, ready=0, done=0, total_pcs=0) %}
+{% for s in spks %}
+  {% set ns.total_pcs = ns.total_pcs + (s.target_qty_pcs|int) %}
+  {% if s.status == 'Selesai Produksi' %}{% set ns.done = ns.done + 1 %}
+  {% elif s.status == 'Material Siap' %}{% set ns.ready = ns.ready + 1 %}
+  {% else %}{% set ns.released = ns.released + 1 %}{% endif %}
+{% endfor %}
+
+{% if not can_prod %}
+<div class="erp-readonly-notice">
+  <i class="bi bi-shield-lock fs-5"></i>
+  <div>
+    <strong>Mode Pantau:</strong> Anda login sebagai <strong>{{ current_role_meta.get('label', current_role) }}</strong>. Rilis SPK dan setor hasil produksi khusus <strong>Production Staff</strong>{% if can_gi %}; Anda dapat mengeksekusi <strong>Post Goods Issue</strong> pada tabel di bawah{% endif %}.
+  </div>
+</div>
+{% endif %}
+
+<!-- WORKFLOW STRIP -->
+<div class="erp-flow-bar">
+  <span class="fw-semibold text-emphasis me-1"><i class="bi bi-diagram-3 me-1 text-gold"></i>Alur Produksi:</span>
+  <span class="erp-flow-step is-current">1. Rilis SPK (Produksi)</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step">2. Reservasi / Auto-MR</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step">3. Goods Issue (Staf Gudang)</span>
+  <i class="bi bi-arrow-right text-muted"></i>
+  <span class="erp-flow-step is-current">4. Setor FG &amp; Scrap (Produksi)</span>
+</div>
+
+<!-- KPI CARDS -->
+<div class="row g-2 g-md-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Total SPK</div>
+        <div class="kpi-value font-mono-num">{{ spks|length }}</div>
+        <div class="kpi-meta">{{ ns.total_pcs }} pcs total target</div>
+      </div>
+      <div class="kpi-icon kpi-icon-plum"><i class="bi bi-file-earmark-ruled"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Menunggu Material</div>
+        <div class="kpi-value font-mono-num">{{ ns.released }}</div>
+        <div class="kpi-meta">Status Released / butuh MR</div>
+      </div>
+      <div class="kpi-icon kpi-icon-amber"><i class="bi bi-hourglass-split"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Material Siap</div>
+        <div class="kpi-value font-mono-num">{{ ns.ready }}</div>
+        <div class="kpi-meta">Siap diproduksi / setor FG</div>
+      </div>
+      <div class="kpi-icon kpi-icon-steel"><i class="bi bi-play-circle"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="kpi-card">
+      <div>
+        <div class="kpi-label">Selesai Produksi</div>
+        <div class="kpi-value font-mono-num text-steel">{{ ns.done }}</div>
+        <div class="kpi-meta">Masuk stok FG &amp; terjurnal</div>
+      </div>
+      <div class="kpi-icon kpi-icon-gold"><i class="bi bi-check2-circle"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- FORM RILIS SPK -->
+<div class="erp-card mb-4">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-plus-circle"></i> Buat Surat Perintah Kerja (SPK) Baru</h2>
+      <p class="erp-card-subtitle">Wewenang khusus <strong>Production Staff</strong>. Sistem otomatis mengecek BOM &amp; stok Inventory.</p>
+    </div>
+    <span class="pill pill-plum"><i class="bi bi-gear-wide-connected"></i> Production Staff</span>
+  </div>
+  <div class="erp-card-body">
+    <form action="{{ url_for('production.create_spk') }}" method="POST" class="row g-3 align-items-end">
+      <div class="col-md-6">
+        <label class="form-label">Produk Barang Jadi (FG)</label>
+        <select name="fg_item_id" class="form-select" required {% if not can_prod %}disabled{% endif %}>
+          {% for fg in fg_items %}
+          <option value="{{ fg.id }}">{{ fg.item_code }} — {{ fg.item_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Target Produksi (Pcs)</label>
+        <input type="number" min="1" name="target_qty_pcs" class="form-control font-mono-num" value="20" required {% if not can_prod %}disabled{% endif %}>
+      </div>
+      <div class="col-md-3">
+        {% if can_prod %}
+          <button class="btn btn-erp-gold w-100"><i class="bi bi-send-check me-1"></i>Rilis SPK</button>
+        {% else %}
+          <button type="button" class="btn btn-outline-secondary w-100" disabled><i class="bi bi-lock me-1"></i>Khusus Produksi</button>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- DAFTAR SPK -->
+<div class="erp-card">
+  <div class="erp-card-header">
+    <div>
+      <h2 class="erp-card-title"><i class="bi bi-list-task"></i> Daftar SPK &amp; Eksekusi Produksi</h2>
+      <p class="erp-card-subtitle">Step 1 (Goods Issue) diproses oleh <strong>Warehouse Staff</strong>; Step 2 (Setor FG &amp; Scrap) oleh <strong>Production Staff</strong>.</p>
+    </div>
+    <div class="search-input-wrap">
+      <i class="bi bi-search"></i>
+      <input type="text" id="spkSearch" class="form-control form-control-sm" placeholder="Cari No SPK atau produk..." oninput="filterTable('spkSearch', 'spkTable')">
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table erp-table align-middle" id="spkTable">
+      <thead>
+        <tr>
+          <th>No SPK</th>
+          <th>Produk FG</th>
+          <th class="text-end">Target</th>
+          <th>Status</th>
+          <th>Step 1: Goods Issue (Gudang)</th>
+          <th>Step 2: Setor FG &amp; Scrap (Produksi)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in spks %}
+        <tr data-search-row>
+          <td class="font-mono-num fw-bold">{{ s.spk_no }}</td>
+          <td>
+            <div class="fw-semibold">{{ s.item_name }}</div>
+            <div class="font-mono-num text-muted" style="font-size: 0.75rem;">{{ s.item_code }}</div>
+          </td>
+          <td class="text-end font-mono-num fw-semibold">{{ s.target_qty_pcs }} pcs</td>
+          <td>
+            {% if s.status == 'Selesai Produksi' %}
+              <span class="pill pill-steel"><i class="bi bi-check-circle"></i> Selesai</span>
+            {% elif s.status == 'Material Siap' %}
+              <span class="pill pill-gold"><i class="bi bi-box-seam"></i> Material Siap</span>
+            {% else %}
+              <span class="pill pill-amber"><i class="bi bi-clock"></i> {{ s.status }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if s.status == 'Selesai Produksi' %}
+              <span class="text-muted small"><i class="bi bi-check2 me-1"></i>Sudah selesai</span>
+            {% elif can_gi %}
+              <form action="{{ url_for('production.issue_material', spk_id=s.id) }}" method="POST">
+                <button class="btn btn-sm btn-erp-steel">
+                  <i class="bi bi-box-arrow-up-right me-1"></i>Post GI
+                </button>
+              </form>
+            {% else %}
+              <span class="pill pill-neutral"><i class="bi bi-lock"></i> Warehouse Staff</span>
+            {% endif %}
+          </td>
+          <td style="min-width: 310px;">
+            {% if s.status == 'Selesai Produksi' %}
+              <span class="pill pill-neutral"><i class="bi bi-archive"></i> FG Sudah Disetor</span>
+            {% elif can_prod %}
+              <form action="{{ url_for('production.finish_production', spk_id=s.id) }}" method="POST" class="d-flex flex-wrap gap-1 align-items-end">
+                <div>
+                  <label class="d-block text-muted" style="font-size: 0.66rem;">Keluar (g)</label>
+                  <input type="number" step="0.01" name="issued_gram" value="84.00" class="form-control form-control-sm font-mono-num" style="width: 76px;" required>
+                </div>
+                <div>
+                  <label class="d-block text-muted" style="font-size: 0.66rem;">FG (pcs)</label>
+                  <input type="number" name="fg_pcs" value="{{ s.target_qty_pcs }}" class="form-control form-control-sm font-mono-num" style="width: 64px;" required>
+                </div>
+                <div>
+                  <label class="d-block text-muted" style="font-size: 0.66rem;">FG (g)</label>
+                  <input type="number" step="0.01" name="fg_gram" value="82.90" class="form-control form-control-sm font-mono-num" style="width: 76px;" required>
+                </div>
+                <div>
+                  <label class="d-block text-muted" style="font-size: 0.66rem;">Scrap (g)</label>
+                  <input type="number" step="0.01" name="scrap_gram" value="0.60" class="form-control form-control-sm font-mono-num" style="width: 70px;" required>
+                </div>
+                <button class="btn btn-sm btn-erp-primary px-2"><i class="bi bi-check-lg me-1"></i>Selesai</button>
+              </form>
+            {% else %}
+              <span class="pill pill-neutral"><i class="bi bi-lock"></i> Production Staff</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty-state"><i class="bi bi-gear"></i>Belum ada SPK yang diterbitkan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
